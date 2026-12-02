@@ -9,68 +9,50 @@ capas (raw, clean, quarantine y curated) y produce los indicadores K1–K3 y las
 > prototipo incluye un generador de **datos sintéticos** con la misma estructura y con errores
 > sembrados a propósito. Las cifras que produce sirven sólo para probar el pipeline.
 
-## Instalación
+## Cómo correrlo
 
-Requisitos: **Python 3.11 o 3.12** y **Java 17** (Spark 3.5 también funciona con Java 21).
-Con versiones más nuevas Spark no arranca: con Java 23 o posterior falla con
-`getSubject is not supported`, y PySpark 3.5 no es compatible con Python 3.13 ni 3.14.
-
-### En GitHub Codespaces o Dev Containers (recomendado)
-
-El repositorio incluye `.devcontainer/devcontainer.json`, que crea el entorno con Python 3.11,
-Java 17 y las bibliotecas de `requirements.txt` ya instaladas.
-
-- Codespace nuevo: *Code → Codespaces → Create codespace on main*.
-- Codespace creado antes de este cambio: abre la paleta de comandos (`Ctrl+Shift+P`) y ejecuta
-  **Codespaces: Rebuild Container**.
-
-### En un equipo propio
+Desde la raíz del proyecto (en Codespaces, en la terminal):
 
 ```bash
-python3.11 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-export JAVA_HOME=/ruta/a/jdk-17   # si java -version no muestra la 17
+./run.sh
 ```
 
-### Comprobar el entorno
+No hay que instalar nada antes ni configurar `JAVA_HOME`. La primera vez (unos 3 minutos)
+`run.sh` prepara dentro del proyecto todo lo que necesita y no toca el sistema:
 
-```bash
-python run_pipeline.py --verificar
-```
+- **Python 3.11 propio** en `.venv/`, creado con [uv](https://docs.astral.sh/uv/). Si el equipo
+  no tiene Python 3.11, uv lo descarga en `.herramientas/`. Da igual qué Python esté instalado.
+- **Java 17 propio**, instalado como dependencia de Python (paquete `jdk4py`). Spark usa siempre
+  ese Java; un `JAVA_HOME` de otra versión o que apunte a una carpeta inexistente se ignora.
+- Las bibliotecas de `requirements.txt` (se reinstalan sólo si ese archivo cambia).
 
-`run_pipeline.py` y los pasos que usan Spark (02 a 06) hacen esta comprobación al iniciar y se
-detienen con un mensaje que indica qué versión cambiar. Spark usa el Java de `JAVA_HOME` o, si no
-está definido, el del `PATH`. Para omitir la comprobación bajo tu propio riesgo:
-`ECOBICI_OMITIR_VERIFICACION=1`.
+Las siguientes veces arranca directo. Si `data/raw/viajes/` no tiene CSV, usa datos sintéticos.
 
-## Ejecución
+| Comando | Qué hace |
+|---|---|
+| `./run.sh` | Corre todo el pipeline |
+| `./run.sh --sinteticos` | Regenera los datos sintéticos y corre todo |
+| `./run.sh --desde 3` | Corre a partir del paso 3 (útil tras cambiar una regla de limpieza) |
+| `./run.sh --verificar` | Sólo prepara el entorno y muestra las versiones de Python y Java |
+| `./run.sh pruebas` | Corre las pruebas |
 
-```bash
-# Todo el pipeline con datos sintéticos (≈40 s para un año en un equipo personal)
-python run_pipeline.py --sinteticos
-
-# Con datos reales: colocar los CSV en data/raw/viajes/ y el GeoJSON en data/raw/estaciones/
-python run_pipeline.py
-```
-
-También se puede ejecutar cada paso en orden:
-
-```bash
-python src/00_datos_sinteticos.py      # opcional
-python src/01_descarga.py
-python src/02_calidad.py
-python src/03_limpieza.py
-python src/04_estaciones.py
-python src/05_integracion.py
-python src/06_analitica.py
-python src/07_visualizacion.py
-```
+Si algo del entorno se dañó, borra `.venv/` y `.herramientas/` y vuelve a ejecutar `./run.sh`.
 
 El resultado principal es `data/curated/figuras/tablero.html` (indicadores y gráficas
 interactivas, sin conexión). Las versiones PNG para el artículo quedan en la misma carpeta.
 
-Pruebas: `python -m pytest -q tests`.
+### Datos reales
+
+Coloca los CSV mensuales de Ecobici en `data/raw/viajes/` y el GeoJSON del SIEG en
+`data/raw/estaciones/`, revisa `config/params.yaml` (ver *Parámetros*) y ejecuta `./run.sh`.
+
+### Pasos individuales
+
+Cada paso también se puede correr solo con el Python del proyecto, por ejemplo
+`.venv/bin/python src/03_limpieza.py`. Los pasos, en orden: `00_datos_sinteticos` (opcional),
+`01_descarga`, `02_calidad`, `03_limpieza`, `04_estaciones`, `05_integracion`, `06_analitica` y
+`07_visualizacion`. Los que usan Spark comprueban al iniciar que Python sea 3.11 o 3.12 y que
+haya un Java compatible, y si no, se detienen con un mensaje que lo explica.
 
 ## Flujo de datos
 
@@ -115,8 +97,9 @@ Antes de usar los datos reales hay que revisar en `params.yaml`:
 
 ```
 ├── README.md
-├── .devcontainer/             Entorno de Codespaces (Python 3.11 + Java 17)
+├── .devcontainer/             Configuración opcional de Codespaces
 ├── requirements.txt
+├── run.sh                     Prepara el entorno y ejecuta todo (punto de entrada)
 ├── run_pipeline.py            Ejecuta los pasos 01 a 07 en orden
 ├── config/params.yaml         Periodo, umbrales y rutas
 ├── src/

@@ -76,31 +76,73 @@ class EntornoIncompatible(RuntimeError):
     """Python o Java no tienen una versión compatible con PySpark 3.5."""
 
 
+def _version_de(ejecutable: str) -> int | None:
+    try:
+        salida = subprocess.run([ejecutable, "-version"], capture_output=True, text=True,
+                                timeout=30).stderr
+    except (OSError, subprocess.SubprocessError):
+        return None
+    m = re.search(r'version "(\d+)(?:\.(\d+))?', salida)
+    if not m:
+        return None
+    mayor = int(m.group(1))
+    if mayor == 1 and m.group(2):  # formato antiguo: 1.8 -> 8
+        mayor = int(m.group(2))
+    return mayor
+
+
+def _java_del_proyecto() -> Path | None:
+    """Java 17 instalado como dependencia (paquete jdk4py), si está disponible."""
+    if os.environ.get("ECOBICI_USAR_JAVA_DEL_SISTEMA") == "1":
+        return None
+    try:
+        import jdk4py
+    except ImportError:
+        return None
+    home = Path(jdk4py.JAVA_HOME)
+    return home if (home / "bin").exists() else None
+
+
+def configurar_java() -> list[str]:
+    """Elige el Java que usará Spark y fija JAVA_HOME en consecuencia.
+
+    Prioridad: el Java 17 del proyecto (jdk4py), luego JAVA_HOME si es válido y
+    compatible, luego el java del PATH. Un JAVA_HOME inexistente o incompatible
+    se ignora en lugar de romper la ejecución. Devuelve notas de lo que hizo.
+    """
+    notas = []
+    propio = _java_del_proyecto()
+    actual = os.environ.get("JAVA_HOME")
+    if propio is not None:
+        if actual and Path(actual).resolve() != propio.resolve():
+            notas.append(f"Se ignora JAVA_HOME={actual}; se usa el Java 17 del proyecto.")
+        os.environ["JAVA_HOME"] = str(propio)
+        return notas
+    if actual:
+        java = Path(actual) / "bin" / "java"
+        if java.exists() and _version_de(str(java)) in JAVA_COMPATIBLE:
+            return notas
+        notas.append(f"Se ignora JAVA_HOME={actual}: no existe o no es Java 17/21.")
+        del os.environ["JAVA_HOME"]
+    return notas
+
+
 def version_java() -> tuple[int | None, str]:
     """(versión mayor, ejecutable) del Java que usará Spark: JAVA_HOME o el del PATH."""
     java_home = os.environ.get("JAVA_HOME")
     ejecutable = str(Path(java_home) / "bin" / "java") if java_home else shutil.which("java")
     if not ejecutable or not Path(ejecutable).exists():
         return None, ejecutable or "java"
-    try:
-        salida = subprocess.run([ejecutable, "-version"], capture_output=True, text=True,
-                                timeout=30).stderr
-    except (OSError, subprocess.SubprocessError):
-        return None, ejecutable
-    m = re.search(r'version "(\d+)(?:\.(\d+))?', salida)
-    if not m:
-        return None, ejecutable
-    mayor = int(m.group(1))
-    if mayor == 1 and m.group(2):  # formato antiguo: 1.8 -> 8
-        mayor = int(m.group(2))
-    return mayor, ejecutable
+    return _version_de(ejecutable), ejecutable
 
 
 def verificar_entorno() -> None:
-    """Falla con un mensaje claro si Python o Java no son compatibles con PySpark 3.5.
+    """Elige Java y falla con un mensaje claro si Python o Java no son compatibles.
 
     Se puede omitir con la variable de entorno ECOBICI_OMITIR_VERIFICACION=1.
     """
+    for nota in configurar_java():
+        logging.getLogger("entorno").warning(nota)
     if os.environ.get("ECOBICI_OMITIR_VERIFICACION") == "1":
         return
     problemas = []
@@ -111,8 +153,7 @@ def verificar_entorno() -> None:
             f"(ejecutable: {sys.executable}).")
     java, ejecutable = version_java()
     if java is None:
-        problemas.append(
-            "No se encontró Java. Spark necesita Java 17: instálalo y define JAVA_HOME.")
+        problemas.append("No se encontró un Java utilizable para Spark.")
     elif java not in JAVA_COMPATIBLE:
         detalle = (" Desde Java 23 Spark falla con 'getSubject is not supported'."
                    if java >= 23 else "")
@@ -122,9 +163,8 @@ def verificar_entorno() -> None:
     if problemas:
         raise EntornoIncompatible(
             "Entorno incompatible con el pipeline:\n  - " + "\n  - ".join(problemas)
-            + "\nEn Codespaces, reconstruye el contenedor (Rebuild Container) para usar "
-              ".devcontainer/devcontainer.json; en otro equipo, consulta la sección "
-              "'Instalación' del README.")
+            + "\nSolución: ejecuta ./run.sh desde la raíz del proyecto; prepara su propio "
+              "Python 3.11 y Java 17 sin depender del sistema.")
 
 
 def salir_si_entorno_incompatible() -> None:
@@ -146,8 +186,8 @@ def sesion_spark(cfg: dict):
     verificar_entorno()
     from pyspark.sql import SparkSession
 
-    os.environ.setdefault("PYSPARK_PYTHON", sys.executable)
-    os.environ.setdefault("PYSPARK_DRIVER_PYTHON", sys.executable)
+    os.environ["PYSPARK_PYTHON"] = sys.executable
+    os.environ["PYSPARK_DRIVER_PYTHON"] = sys.executable
     sc = cfg.get("spark", {})
     _SPARK = (
         SparkSession.builder.appName("ecobici")
@@ -170,67 +210,7 @@ def detener_spark() -> None:
     global _SPARK
     if _SPARK is not None:
         _SPARK.stop()
-        # Versiones con las que funciona PySpark 3.5 (y las dependencias fijadas).
-PYTHON_COMPATIBLE = ((3, 11), (3, 12))
-JAVA_COMPATIBLE = (17, 21)  # 17 es la recomendada; 21 también funciona con Spark 3.5
-
-
-class EntornoIncompatible(RuntimeError):
-    """Python o Java no tienen una versión compatible con PySpark 3.5."""
-
-
-def version_java() -> tuple[int | None, str]:
-    """(versión mayor, ejecutable) del Java que usará Spark: JAVA_HOME o el del PATH."""
-    java_home = os.environ.get("JAVA_HOME")
-    ejecutable = str(Path(java_home) / "bin" / "java") if java_home else shutil.which("java")
-    if not ejecutable or not Path(ejecutable).exists():
-        return None, ejecutable or "java"
-    try:
-        salida = subprocess.run([ejecutable, "-version"], capture_output=True, text=True,
-                                timeout=30).stderr
-    except (OSError, subprocess.SubprocessError):
-        return None, ejecutable
-    m = re.search(r'version "(\d+)(?:\.(\d+))?', salida)
-    if not m:
-        return None, ejecutable
-    mayor = int(m.group(1))
-    if mayor == 1 and m.group(2):  # formato antiguo: 1.8 -> 8
-        mayor = int(m.group(2))
-    return mayor, ejecutable
-
-
-def verificar_entorno() -> None:
-    """Falla con un mensaje claro si Python o Java no son compatibles con PySpark 3.5.
-
-    Se puede omitir con la variable de entorno ECOBICI_OMITIR_VERIFICACION=1.
-    """
-    if os.environ.get("ECOBICI_OMITIR_VERIFICACION") == "1":
-        return
-    problemas = []
-    py = sys.version_info[:2]
-    if py not in PYTHON_COMPATIBLE:
-        problemas.append(
-            f"Python {py[0]}.{py[1]} no es compatible: PySpark 3.5 requiere Python 3.11 o 3.12 "
-            f"(ejecutable: {sys.executable}).")
-    java, ejecutable = version_java()
-    if java is None:
-        problemas.append(
-            "No se encontró Java. Spark necesita Java 17: instálalo y define JAVA_HOME.")
-    elif java not in JAVA_COMPATIBLE:
-        detalle = (" Desde Java 23 Spark falla con 'getSubject is not supported'."
-                   if java >= 23 else "")
-        problemas.append(
-            f"Java {java} no es compatible ({ejecutable}): Spark 3.5 requiere Java 17 "
-            f"(también funciona con 21).{detalle}")
-    if problemas:
-        raise EntornoIncompatible(
-            "Entorno incompatible con el pipeline:\n  - " + "\n  - ".join(problemas)
-            + "\nEn Codespaces, reconstruye el contenedor (Rebuild Container) para usar "
-              ".devcontainer/devcontainer.json; en otro equipo, consulta la sección "
-              "'Instalación' del README.")
-
-
-_SPARK = None
+        _SPARK = None
 
 
 def escribir_json(ruta: Path, datos: Any) -> None:
