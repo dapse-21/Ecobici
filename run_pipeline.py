@@ -10,9 +10,13 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+from ecobici.comun import (Rutas, cargar_config, detener_spark, registro,  # noqa: E402
+                           salir_si_entorno_incompatible, version_java)
+
+if __name__ == "__main__":
+    salir_si_entorno_incompatible()  # antes de importar PySpark
 from ecobici import (analitica, calidad, descarga, estaciones, integracion,  # noqa: E402
                      limpieza, sinteticos, visualizacion)
-from ecobici.comun import Rutas, cargar_config, detener_spark, registro  # noqa: E402
 
 PASOS = [
     ("01_descarga", descarga), ("02_calidad", calidad), ("03_limpieza", limpieza),
@@ -45,7 +49,12 @@ if __name__ == "__main__":
     ap.add_argument("--meses", type=int, nargs="*", default=None)
     ap.add_argument("--viajes-por-dia", type=int, default=300)
     ap.add_argument("--desde", type=int, default=1, help="Paso inicial (1-7)")
+    ap.add_argument("--verificar", action="store_true",
+                    help="Sólo comprobar las versiones de Python y Java")
     a = ap.parse_args()
+    if a.verificar:
+        print(f"Entorno compatible: Python {sys.version.split()[0]}, Java {version_java()[0]}")
+        sys.exit(0)
     cfg = cargar_config(a.config)
     if a.sinteticos:
         print(sinteticos.generar(Rutas.desde(cfg), cfg["periodo"]["anio"], a.meses, a.viajes_por_dia))
