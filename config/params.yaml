@@ -1,0 +1,71 @@
+# Parámetros del pipeline Ecobici.
+# Todo lo que condiciona los resultados está aquí: un cambio de criterio no
+# requiere modificar el código y queda registrado en el historial del repositorio.
+
+periodo:
+  anio: 2024
+  inicio: "2024-01-01"
+  fin: "2024-12-31"
+
+rutas:
+  # Relativa a la raíz del repositorio (o absoluta).
+  datos: data
+
+spark:
+  master: "local[*]"
+  memoria_driver: "4g"
+  particiones_shuffle: 8
+
+calidad:
+  duracion_min_minutos: 1
+  duracion_max_minutos: 180
+  edad_min: 16
+  edad_max: 90
+  # Diferencia máxima aceptada contra la cifra oficial (integridad temporal).
+  tolerancia_referencia: 0.05
+
+# Cifras oficiales de referencia. Déjalas en null mientras no se tengan;
+# 'mensual' acepta pares "AAAA-MM": viajes.
+referencia_oficial:
+  viajes_anuales: null
+  mensual: {}
+
+desbalance:
+  umbral_idb: 0.2
+  movimientos_minimos_dia: 10
+  proporcion_dias_recurrente: 0.5
+
+# Límites de la Ciudad de México para validar el catálogo de estaciones.
+limites_cdmx:
+  lat_min: 19.0
+  lat_max: 19.6
+  lon_min: -99.4
+  lon_max: -98.9
+
+estaciones:
+  # Nombres de los atributos dentro de 'properties' del GeoJSON del SIEG.
+  # Verificar contra la capa real y ajustar si difieren.
+  campo_id: num_cicloe
+  campo_nombre: nombre
+  # Ruta a un esquema JSON fijo (salida de 04_estaciones). null = inferir.
+  esquema_fijo: null
+
+# Días de descanso obligatorio (art. 74 LFT) de 2024. Los que caen entre
+# semana se excluyen de los grupos laborable y fin de semana.
+dias_festivos:
+  - "2024-01-01"
+  - "2024-02-05"
+  - "2024-03-18"
+  - "2024-05-01"
+  - "2024-09-16"
+  - "2024-10-01"
+  - "2024-11-18"
+  - "2024-12-25"
+
+# Archivos a descargar a la capa raw. Ejemplo:
+#   viajes:
+#     - url: https://ecobici.cdmx.gob.mx/.../2024-01.csv
+#       archivo: 2024-01.csv
+fuentes:
+  viajes: []
+  estaciones: []

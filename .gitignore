@@ -1,0 +1,10 @@
+# Los datos no se versionan: se regeneran con 01_descarga.py (o 00_datos_sinteticos.py).
+data/
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+venv/
+spark-warehouse/
+metastore_db/
+derby.log

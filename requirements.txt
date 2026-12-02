@@ -1,11 +1,9 @@
-# PyTorch para CPU: instálalo primero con
-#   pip install torch torchaudio --index-url https://download.pytorch.org/whl/cpu
-torch
-torchaudio
-transformers
-scikit-learn
-soundfile
-numpy
-joblib
-threadpoolctl
-matplotlib
+# Python 3.11 y Java 17 (requisito de Spark 3.5).
+pyspark==3.5.3
+pyyaml==6.0.4
+pandas==3.1.2
+pyarrow==26.0.1
+numpy==2.4.6
+matplotlib==3.11.2
+plotly==7.2.0
+pytest==9.2.0
