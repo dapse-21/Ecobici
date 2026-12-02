@@ -11,13 +11,38 @@ capas (raw, clean, quarantine y curated) y produce los indicadores K1–K3 y las
 
 ## Instalación
 
-Requisitos: Python 3.11, Java 17 y las bibliotecas de `requirements.txt`.
+Requisitos: **Python 3.11 o 3.12** y **Java 17** (Spark 3.5 también funciona con Java 21).
+Con versiones más nuevas Spark no arranca: con Java 23 o posterior falla con
+`getSubject is not supported`, y PySpark 3.5 no es compatible con Python 3.13 ni 3.14.
+
+### En GitHub Codespaces o Dev Containers (recomendado)
+
+El repositorio incluye `.devcontainer/devcontainer.json`, que crea el entorno con Python 3.11,
+Java 17 y las bibliotecas de `requirements.txt` ya instaladas.
+
+- Codespace nuevo: *Code → Codespaces → Create codespace on main*.
+- Codespace creado antes de este cambio: abre la paleta de comandos (`Ctrl+Shift+P`) y ejecuta
+  **Codespaces: Rebuild Container**.
+
+### En un equipo propio
 
 ```bash
 python3.11 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+export JAVA_HOME=/ruta/a/jdk-17   # si java -version no muestra la 17
 ```
+
+### Comprobar el entorno
+
+```bash
+python run_pipeline.py --verificar
+```
+
+`run_pipeline.py` y los pasos que usan Spark (02 a 06) hacen esta comprobación al iniciar y se
+detienen con un mensaje que indica qué versión cambiar. Spark usa el Java de `JAVA_HOME` o, si no
+está definido, el del `PATH`. Para omitir la comprobación bajo tu propio riesgo:
+`ECOBICI_OMITIR_VERIFICACION=1`.
 
 ## Ejecución
 
@@ -90,6 +115,7 @@ Antes de usar los datos reales hay que revisar en `params.yaml`:
 
 ```
 ├── README.md
+├── .devcontainer/             Entorno de Codespaces (Python 3.11 + Java 17)
 ├── requirements.txt
 ├── run_pipeline.py            Ejecuta los pasos 01 a 07 en orden
 ├── config/params.yaml         Periodo, umbrales y rutas

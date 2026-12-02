@@ -4,8 +4,10 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from ecobici.comun import cargar_config, salir_si_entorno_incompatible  # noqa: E402
+
+salir_si_entorno_incompatible()  # antes de importar PySpark
 from ecobici import integracion  # noqa: E402
-from ecobici.comun import cargar_config  # noqa: E402
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__)
