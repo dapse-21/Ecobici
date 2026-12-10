@@ -1,4 +1,4 @@
-"""Paso 7: tablero y gráficas G1 a G3."""
+"""Paso 8: tablero y gráficas G1 a G3."""
 import argparse
 import sys
 from pathlib import Path

@@ -1,4 +1,4 @@
-"""Paso 7. Indicadores K1–K3 y gráficas G1–G3.
+"""Paso 8. Indicadores K1–K3 y gráficas G1–G3.
 
 Versiones interactivas con Plotly (un tablero HTML) y estáticas con Matplotlib
 (PNG para el artículo). Lee los resultados pequeños de curated/ con pandas.
@@ -132,7 +132,21 @@ def _png(r1, est, perfil, destino):
     fig.tight_layout(); fig.savefig(destino / "g3_perfiles.png", dpi=150); plt.close(fig)
 
 
-def _tablero(kpis: dict, figs: list[go.Figure]) -> str:
+def _tabla_redistribucion(consultas: dict | None) -> str:
+    """Resultado de la consulta C1 de MongoDB: estaciones prioritarias."""
+    filas = (consultas or {}).get("C1_redistribucion") or []
+    if not filas:
+        return ""
+    cuerpo = "".join(
+        f"<tr><td>{html.escape(str(f['nombre'] or f['estacion_id']))}</td><td>{f['actividad']:,}</td>"
+        f"<td>{f['idb_promedio']:.2f}</td><td>{f['dias_desbalance']} de {f['dias_evaluados']}</td></tr>"
+        for f in filas)
+    return ('<section class="fig"><h2>Estaciones prioritarias para redistribución (C1, MongoDB)</h2>'
+            '<table><thead><tr><th>Estación</th><th>Actividad</th><th>IDB promedio</th>'
+            f'<th>Días con desbalance</th></tr></thead><tbody>{cuerpo}</tbody></table></section>')
+
+
+def _tablero(kpis: dict, figs: list[go.Figure], consultas: dict | None = None) -> str:
     k2 = kpis["K2_duracion_mediana_min"]
     k3 = kpis["K3_pct_estaciones_desbalance_recurrente"]
     det = kpis["detalle"]
@@ -157,8 +171,10 @@ def _tablero(kpis: dict, figs: list[go.Figure]) -> str:
 main{{max-width:1100px;margin:0 auto}}h1{{font-size:22px;margin:0 0 16px}}
 .kpis{{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:16px}}
 .kpi,.fig{{background:#fff;border:1px solid #e6e6e6;border-radius:8px;padding:16px}}.fig{{margin-bottom:16px}}
-.et{{font-size:13px;color:#5c5c5c}}.v{{font-size:32px;font-weight:600;margin:6px 0}}.d{{font-size:12px;color:#5c5c5c}}</style>
-</head><body><main><h1>Demanda y balance del sistema Ecobici</h1><div class="kpis">{tiles}</div>{graficas}</main></body></html>"""
+.et{{font-size:13px;color:#5c5c5c}}h2{{font-size:16px;margin:0 0 12px}}
+table{{border-collapse:collapse;width:100%;font-size:13px}}th,td{{text-align:left;padding:6px 8px;border-bottom:1px solid #e6e6e6}}
+td:nth-child(n+2),th:nth-child(n+2){{text-align:right}}.v{{font-size:32px;font-weight:600;margin:6px 0}}.d{{font-size:12px;color:#5c5c5c}}</style>
+</head><body><main><h1>Demanda y balance del sistema Ecobici</h1><div class="kpis">{tiles}</div>{graficas}{_tabla_redistribucion(consultas)}</main></body></html>"""
 
 
 def ejecutar(cfg: dict) -> dict:
@@ -176,7 +192,9 @@ def ejecutar(cfg: dict) -> dict:
     rutas.figuras.mkdir(parents=True, exist_ok=True)
     for nombre, f in zip(["g1_demanda", "g2_desbalance", "g3_perfiles"], figs):
         f.write_html(rutas.figuras / f"{nombre}.html", include_plotlyjs="cdn")
-    (rutas.figuras / "tablero.html").write_text(_tablero(kpis, figs), encoding="utf-8")
+    ruta_c = rutas.reportes / "consultas_nosql.json"
+    consultas = leer_json(ruta_c) if ruta_c.exists() else None
+    (rutas.figuras / "tablero.html").write_text(_tablero(kpis, figs, consultas), encoding="utf-8")
     _png(r1, est, perfil, rutas.figuras)
     log.info("Figuras en %s", rutas.figuras)
     return {"figuras": sorted(p.name for p in rutas.figuras.iterdir())}

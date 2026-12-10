@@ -35,6 +35,18 @@ desbalance:
   movimientos_minimos_dia: 10
   proporcion_dias_recurrente: 0.5
 
+# Base de datos documental (paso 7).
+nosql:
+  # auto: MongoDB (uri, MONGO_URI o mongod local) y, si no está disponible, motor en memoria.
+  # mongodb: exige MongoDB. memoria: sólo el motor en memoria.
+  motor: auto
+  uri: null
+  base: ecobici
+  version_mongodb: "7.0.14"
+  puerto: 27018
+  hora_consulta: 8
+  limite: 10
+
 # Límites de la Ciudad de México para validar el catálogo de estaciones.
 limites_cdmx:
   lat_min: 19.0

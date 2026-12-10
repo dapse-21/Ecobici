@@ -6,6 +6,9 @@ pyarrow==26.0.1
 numpy==2.4.6
 matplotlib==3.11.2
 plotly==7.2.0
+pymongo==4.20.2
+# Motor en memoria con la API de MongoDB (respaldo si no se puede iniciar mongod).
+mongomock==4.3.0
 pytest==9.2.0
 # Java 17 portable como dependencia de Python: evita depender del Java del sistema.
 # (No hay paquete para Linux ARM; ahí se usa el Java del sistema.)

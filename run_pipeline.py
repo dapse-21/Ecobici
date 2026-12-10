@@ -1,4 +1,4 @@
-"""Ejecuta el pipeline completo en orden: 01 descarga … 07 visualización.
+"""Ejecuta el pipeline completo en orden: 01 descarga … 08 visualización.
 
     python run_pipeline.py                 # con los datos de data/raw
     python run_pipeline.py --sinteticos    # genera antes datos sintéticos
@@ -16,12 +16,12 @@ from ecobici.comun import (Rutas, cargar_config, detener_spark, registro,  # noq
 if __name__ == "__main__":
     salir_si_entorno_incompatible()  # antes de importar PySpark
 from ecobici import (analitica, calidad, descarga, estaciones, integracion,  # noqa: E402
-                     limpieza, sinteticos, visualizacion)
+                     limpieza, nosql, sinteticos, visualizacion)
 
 PASOS = [
     ("01_descarga", descarga), ("02_calidad", calidad), ("03_limpieza", limpieza),
     ("04_estaciones", estaciones), ("05_integracion", integracion),
-    ("06_analitica", analitica), ("07_visualizacion", visualizacion),
+    ("06_analitica", analitica), ("07_nosql", nosql), ("08_visualizacion", visualizacion),
 ]
 
 
@@ -48,7 +48,7 @@ if __name__ == "__main__":
     ap.add_argument("--sinteticos", action="store_true", help="Generar datos sintéticos primero")
     ap.add_argument("--meses", type=int, nargs="*", default=None)
     ap.add_argument("--viajes-por-dia", type=int, default=300)
-    ap.add_argument("--desde", type=int, default=1, help="Paso inicial (1-7)")
+    ap.add_argument("--desde", type=int, default=1, help="Paso inicial (1-8)")
     ap.add_argument("--verificar", action="store_true",
                     help="Sólo comprobar las versiones de Python y Java")
     a = ap.parse_args()
