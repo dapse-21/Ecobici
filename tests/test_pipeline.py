@@ -10,14 +10,15 @@ RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 sys.path.insert(0, str(RAIZ))
 
-from ecobici import analitica, limpieza, sinteticos  # noqa: E402
+from ecobici import analitica, limpieza, nosql, sinteticos  # noqa: E402
 from ecobici.comun import Rutas, cargar_config, detener_spark, sesion_spark  # noqa: E402
 
 
 @pytest.fixture(scope="session")
 def cfg(tmp_path_factory):
     base = tmp_path_factory.mktemp("datos")
-    c = cargar_config(rutas={"datos": str(base)}, spark={"master": "local[2]", "particiones_shuffle": 2})
+    c = cargar_config(rutas={"datos": str(base)}, spark={"master": "local[2]", "particiones_shuffle": 2},
+                     nosql={"motor": "memoria"})
     yield c
     detener_spark()
 
@@ -160,3 +161,37 @@ def test_salidas_curated(ejecucion, cfg):
         assert (rutas.figuras / f).stat().st_size > 0
     manifiesto = json.loads(rutas.manifiesto.read_text())
     assert all(len(a["sha256"]) == 64 for a in manifiesto["archivos"])
+
+
+def test_nosql_carga_y_consultas(ejecucion, cfg):
+    _, res = ejecucion
+    r = res["07_nosql"]
+    assert r["carga"]["recuperacion_ok"]
+    assert r["carga"]["documentos_en_coleccion"] == r["carga"]["documentos_cargados"] > 0
+    assert r["verificacion"]["reproduce_total_viajes"]
+    c1 = r["C1_redistribucion"]
+    assert all(f["idb_promedio"] > 0 for f in c1)
+    assert [f["actividad"] for f in c1] == sorted((f["actividad"] for f in c1), reverse=True)
+    c2 = r["C2_retiros_hora"]["estaciones"]
+    assert c2 and [f["retiros"] for f in c2] == sorted((f["retiros"] for f in c2), reverse=True)
+    grupos = {g["grupo"]: g for g in r["C3_clasificacion_idb"]}
+    assert set(grupos) <= {"acumula", "equilibrio", "pierde"}
+    evaluadas = res["06_analitica"]["detalle"]["estaciones_evaluadas"]
+    assert sum(g["estaciones"] for g in grupos.values()) == evaluadas
+    assert sum(g["recurrentes"] for g in grupos.values()) == res["06_analitica"]["detalle"]["estaciones_recurrentes"]
+
+
+def test_nosql_recarga_es_idempotente(ejecucion, cfg):
+    import mongomock
+
+    rutas = Rutas.desde(cfg)
+    docs = nosql.leer_documentos(rutas)
+    db = mongomock.MongoClient()["ecobici"]
+    nosql.cargar(db, docs, {"detalle": {}})
+    segunda = nosql.cargar(db, docs, {"detalle": {}})
+    assert segunda["insertados"] == 0 and segunda["documentos_en_coleccion"] == len(docs)
+
+
+def test_url_mongodb():
+    url = nosql.url_mongodb("7.0.14")
+    assert url.startswith("https://fastdl.mongodb.org/") and url.endswith("-7.0.14.tgz")

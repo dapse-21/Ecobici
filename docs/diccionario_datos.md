@@ -53,4 +53,15 @@ primer criterio incumplido: `sin_estacion_retiro`, `sin_estacion_arribo`,
 | `reportes/esquema_estaciones.json` | Esquema inferido del GeoJSON (para fijarlo en `params.yaml`) |
 | `reportes/integracion.json` | Integridad referencial y verificación de conteos |
 | `reportes/kpis.json` | Indicadores K1, K2 y K3 y verificaciones de validez |
+| `reportes/consultas_nosql.json` | Carga en MongoDB y resultados de las consultas C1, C2 y C3 |
 | `figuras/` | `tablero.html` (Plotly) y G1–G3 en HTML y PNG |
+
+## Base documental: MongoDB, base `ecobici`
+
+| Colección | Documento |
+|---|---|
+| `estaciones` | Uno por cicloestación (`_id` = `estacion_id`): `nombre`, `ubicacion` (GeoJSON Point), `actividad` {`retiros`, `arribos`, `total`}, `perfil_horario` (arreglo de {`hora`, `retiros`, `arribos`}) y `desbalance` {`idb_promedio`, `dias_evaluados`, `dias_desbalance`, `recurrente`} |
+| `indicadores` | Documento `ultima_ejecucion` con K1, K2, K3 y sus verificaciones |
+
+Índices: (`desbalance.recurrente`, `actividad.total`), `perfil_horario.hora` y `ubicacion` (2dsphere).
+Resultados de las consultas C1–C3 y de la verificación de carga: `reportes/consultas_nosql.json`.

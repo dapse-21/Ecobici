@@ -1,125 +1,84 @@
 # Análisis de la demanda y el balance del sistema Ecobici
 
-Primer prototipo del pipeline de datos descrito en el reporte de diseño: identifica cuándo y
-dónde se concentra la demanda de Ecobici y qué cicloestaciones tienen un desbalance recurrente
-entre retiros y arribos. Procesa los viajes con **PySpark en modo local**, separa los datos en
-capas (raw, clean, quarantine y curated) y produce los indicadores K1–K3 y las gráficas G1–G3.
+Ecobici, el sistema de bicicletas compartidas de la Ciudad de México, registró más de 22 millones
+de viajes en 2024. Su demanda no se reparte de manera uniforme: según la hora, la zona y el tipo de
+día, algunas cicloestaciones se quedan sin bicicletas cuando alguien quiere retirar una y otras se
+saturan cuando alguien quiere devolverla. Este desbalance entre retiros y arribos afecta
+directamente la calidad del servicio y su detección exige procesar decenas de millones de registros.
 
-> Mientras no se tengan los datos reales (el portal de Ecobici está en mantenimiento), el
-> prototipo incluye un generador de **datos sintéticos** con la misma estructura y con errores
-> sembrados a propósito. Las cifras que produce sirven sólo para probar el pipeline.
+El proyecto responde tres preguntas:
+
+- **Principal:** ¿cuándo y dónde se concentra la demanda?
+- **Secundaria 1:** ¿qué cicloestaciones presentan un desbalance recurrente entre retiros y arribos?
+- **Secundaria 2:** ¿cómo cambia el uso entre días laborables y fines de semana?
+
+Para ello, el pipeline integra los viajes de Ecobici (CSV mensuales) con el catálogo de
+cicloestaciones del SIEG (GeoJSON) y los procesa con **PySpark** en capas raw, clean, quarantine y
+curated:
+
+1. **Descarga** de las fuentes con registro de origen y hash SHA-256 de cada archivo.
+2. **Diagnóstico de calidad**: completitud, validez, unicidad, consistencia e integridad temporal.
+3. **Limpieza** en ocho etapas; los registros rechazados se conservan en cuarentena con su motivo.
+4. **Lectura del catálogo** con esquema en lectura y reglas propias (id único, geometría, límites
+   de la CDMX).
+5. **Integración** de viajes y estaciones mediante *broadcast join*, con medición de la integridad
+   referencial.
+6. **Analítica con Spark SQL**: demanda por día y hora (R1), índice de desbalance
+   IDB = (R − A) / (R + A) por estación y día (R2) y comparación por tipo de día (R3), con los
+   indicadores K1 a K3.
+7. **Base documental MongoDB**: carga de un documento por cicloestación (actividad, perfil horario y
+   desbalance) y tres consultas: estaciones prioritarias para redistribución, estaciones con más
+   retiros en una hora dada y una agregación que clasifica las estaciones por su IDB.
+8. **Visualización**: tablero HTML con los indicadores y las gráficas G1 (mapa de calor día × hora),
+   G2 (desbalance por cicloestación) y G3 (perfiles horarios), además de sus versiones PNG.
 
 ## Cómo correrlo
 
-Desde la raíz del proyecto (en Codespaces, en la terminal):
+Desde la raíz del proyecto:
 
 ```bash
 ./run.sh
 ```
-
-No hay que instalar nada antes ni configurar `JAVA_HOME`. La primera vez (unos 3 minutos)
-`run.sh` prepara dentro del proyecto todo lo que necesita y no toca el sistema:
-
-- **Python 3.11 propio** en `.venv/`, creado con [uv](https://docs.astral.sh/uv/). Si el equipo
-  no tiene Python 3.11, uv lo descarga en `.herramientas/`. Da igual qué Python esté instalado.
-- **Java 17 propio**, instalado como dependencia de Python (paquete `jdk4py`). Spark usa siempre
-  ese Java; un `JAVA_HOME` de otra versión o que apunte a una carpeta inexistente se ignora.
-- Las bibliotecas de `requirements.txt` (se reinstalan sólo si ese archivo cambia).
-
-Las siguientes veces arranca directo. Si `data/raw/viajes/` no tiene CSV, usa datos sintéticos.
-
-| Comando | Qué hace |
-|---|---|
-| `./run.sh` | Corre todo el pipeline |
-| `./run.sh --sinteticos` | Regenera los datos sintéticos y corre todo |
-| `./run.sh --desde 3` | Corre a partir del paso 3 (útil tras cambiar una regla de limpieza) |
-| `./run.sh --verificar` | Sólo prepara el entorno y muestra las versiones de Python y Java |
-| `./run.sh pruebas` | Corre las pruebas |
-
-Si algo del entorno se dañó, borra `.venv/` y `.herramientas/` y vuelve a ejecutar `./run.sh`.
-
-El resultado principal es `data/curated/figuras/tablero.html` (indicadores y gráficas
-interactivas, sin conexión). Las versiones PNG para el artículo quedan en la misma carpeta.
-
-### Datos reales
-
-Coloca los CSV mensuales de Ecobici en `data/raw/viajes/` y el GeoJSON del SIEG en
-`data/raw/estaciones/`, revisa `config/params.yaml` (ver *Parámetros*) y ejecuta `./run.sh`.
-
-### Pasos individuales
-
-Cada paso también se puede correr solo con el Python del proyecto, por ejemplo
-`.venv/bin/python src/03_limpieza.py`. Los pasos, en orden: `00_datos_sinteticos` (opcional),
-`01_descarga`, `02_calidad`, `03_limpieza`, `04_estaciones`, `05_integracion`, `06_analitica` y
-`07_visualizacion`. Los que usan Spark comprueban al iniciar que Python sea 3.11 o 3.12 y que
-haya un Java compatible, y si no, se detienen con un mensaje que lo explica.
-
-## Flujo de datos
-
-```
-raw/viajes/*.csv ──┐                                    ┌─> clean/viajes ──┐
-raw/estaciones/    │ 01 manifiesto (SHA-256)            │                   │
-  *.geojson ───────┤ 02 diagnóstico de calidad  03 ─────┤                   ├─ 05 broadcast join ─> clean/viajes_integrados
-                   │                                    └─> quarantine/     │                          │
-                   └─ 04 lectura NoSQL ─> clean/estaciones ────────────────┘                          │
-                                                                                                       v
-                          07 tablero + G1–G3  <──  curated/ (Parquet, kpis.json, estaciones.jsonl)  <── 06 R1, R2, R3
-```
-
-| Paso | Qué hace |
-|---|---|
-| `01_descarga` | Descarga las fuentes configuradas y registra origen, fecha, tamaño y hash SHA-256 de cada archivo en `data/raw/manifiesto.json`. La capa raw nunca se modifica. |
-| `02_calidad` | Mide completitud, validez, unicidad, consistencia e integridad temporal (Tabla 3) y lo guarda en `reportes/calidad.json`. |
-| `03_limpieza` | Las 8 etapas de la Tabla 5: lectura con esquema declarado, unificación de nombres de columna, tipado de fechas, derivación, validación con `motivo_rechazo`, deduplicación, separación y escritura en Parquet particionado por año y mes. Ningún registro se elimina: los rechazados van a la cuarentena. |
-| `04_estaciones` | Lee el GeoJSON con esquema en lectura (`multiLine`, `PERMISSIVE`), lo aplana con `explode(features)` y aplica las reglas del catálogo: id único, geometría no nula y coordenadas dentro de la CDMX. |
-| `05_integracion` | Normaliza ids, mide la integridad referencial con un *left anti join* y enlaza cada viaje con su estación de retiro y de arribo mediante *broadcast join*. Verifica que la unión no cambie el número de viajes. |
-| `06_analitica` | Con Spark SQL: R1 (matriz 7 × 24), R2 (IDB diario y desbalance recurrente), R3 (laborables contra fines de semana), K1–K3 y un documento JSON Lines por estación. |
-| `07_visualizacion` | Tablero HTML con K1–K3, G1 (mapa de calor), G2 (desbalance por estación, escala azul–naranja) y G3 (perfiles horarios), en Plotly y Matplotlib. |
 
 ## Parámetros
 
 Todo lo que condiciona los resultados está en `config/params.yaml`: periodo, umbrales de duración
 (1 a 180 min) y edad (16 a 90 años), umbral del IDB (0.2), movimientos mínimos por día (10),
 proporción de días para considerar un desbalance recurrente (0.5), días festivos, límites de la
-CDMX, nombres de los atributos del GeoJSON y cifras oficiales de referencia.
+CDMX, nombres de los atributos del GeoJSON, cifras oficiales de referencia y la conexión a MongoDB.
 
-Antes de usar los datos reales hay que revisar en `params.yaml`:
-
-- `estaciones.campo_id` y `estaciones.campo_nombre`: los nombres de los atributos de la capa del
-  SIEG (el prototipo supone `num_cicloe` y `nombre`). `reportes/esquema_estaciones.json` muestra
-  el esquema inferido; puede fijarse con `estaciones.esquema_fijo`.
-- `referencia_oficial`: la cifra oficial de viajes de 2024 (anual o por mes) para la verificación
-  de integridad temporal (diferencia máxima de 5 %).
+- `fuentes`: direcciones de descarga de los CSV de viajes y del GeoJSON de estaciones.
+- `estaciones.campo_id` y `estaciones.campo_nombre`: nombres de los atributos de la capa del SIEG.
+  `reportes/esquema_estaciones.json` muestra el esquema inferido; puede fijarse con
+  `estaciones.esquema_fijo`.
+- `referencia_oficial`: cifra oficial de viajes de 2024 (anual o por mes) para la verificación de
+  integridad temporal (diferencia máxima de 5 %).
+- `nosql`: base de datos, puerto del servidor local, versión de MongoDB, hora que usa la consulta C2
+  y número de estaciones por consulta. Con `uri` (o la variable `MONGO_URI`) se usa un servidor
+  existente; si no, se inicia uno local con los datos en `data/nosql/`.
 - Si algún mes trae un encabezado nuevo, se agrega su equivalencia en `SINONIMOS`
-  (`src/ecobici/limpieza.py`); el paso 3 se detiene con un mensaje claro si falta una columna.
+  (`src/ecobici/limpieza.py`).
 
 ## Estructura
 
 ```
 ├── README.md
-├── .devcontainer/             Configuración opcional de Codespaces
-├── requirements.txt
+├── .devcontainer/             Configuración de Codespaces
+├── requirements.txt           Dependencias con versiones fijas
 ├── run.sh                     Prepara el entorno y ejecuta todo (punto de entrada)
-├── run_pipeline.py            Ejecuta los pasos 01 a 07 en orden
-├── config/params.yaml         Periodo, umbrales y rutas
+├── run_pipeline.py            Ejecuta los pasos 01 a 08 en orden
+├── config/params.yaml         Periodo, umbrales, rutas y conexión a MongoDB
 ├── src/
-│   ├── 00_datos_sinteticos.py … 07_visualizacion.py   Puntos de entrada de cada paso
+│   ├── 01_descarga.py         Descarga, registro de origen y hash
+│   ├── 02_calidad.py          Diagnóstico de calidad
+│   ├── 03_limpieza.py         Limpieza y cuarentena
+│   ├── 04_estaciones.py       Lectura del GeoJSON de cicloestaciones
+│   ├── 05_integracion.py      Unión de viajes y cicloestaciones
+│   ├── 06_analitica.py        Resultados R1, R2, R3 e indicadores K1–K3
+│   ├── 07_nosql.py            Carga en MongoDB y consultas C1–C3
+│   ├── 08_visualizacion.py    Tablero y gráficas G1–G3
 │   └── ecobici/               Implementación (un módulo por paso)
 ├── tests/                     Pruebas con pytest
-├── docs/diccionario_datos.md  Columnas de cada capa y salida
-└── data/                      raw, clean, quarantine, curated (no se versiona)
+├── docs/diccionario_datos.md  Columnas de cada capa, colecciones y salidas
+└── data/                      raw, clean, quarantine, curated y nosql (no se versiona)
 ```
-
-## Alcance del prototipo
-
-Fuera de alcance por ahora: streaming, bases de datos o servicios en la nube, modelos
-predictivos, notebooks y la validación por trimestre. Los criterios de decisión siguen el
-reporte de diseño; las decisiones propias del prototipo son:
-
-- Las copias de un registro duplicado se marcan como `duplicado` en la cuarentena en lugar de
-  descartarse (equivale a `dropDuplicates()`, pero queda auditable).
-- Si dos documentos del catálogo comparten id, ambos van a la cuarentena, porque no se puede
-  saber cuál es el correcto.
-- K3 se calcula sobre las estaciones con al menos un día de 10 o más movimientos.
-- G2 dibuja las estaciones en un plano de longitud y latitud, sin mapa base, para que el tablero
-  funcione sin conexión.
