@@ -34,11 +34,56 @@ curated:
 
 ## Cómo correrlo
 
-Desde la raíz del proyecto:
+### Requisitos
 
-```bash
-./run.sh
-```
+- Linux o macOS (en Windows, usar GitHub Codespaces o WSL).
+- `git` y conexión a internet la primera vez, para descargar dependencias.
+- No hace falta instalar Python, Java, Spark ni MongoDB: `run.sh` prepara todo dentro de la
+  carpeta del proyecto.
+
+### Pasos
+
+1. Abrir el proyecto:
+   - **Opción A, GitHub Codespaces (recomendada):** en la página del repositorio, *Code* →
+     *Codespaces* → *Create codespace on main*, y esperar a que abra la terminal.
+   - **Opción B, equipo local:**
+     ```bash
+     git clone https://github.com/dapse-21/Ecobici.git
+     cd Ecobici
+     ```
+2. Ejecutar el pipeline desde la raíz del proyecto:
+   ```bash
+   ./run.sh
+   ```
+   Si aparece `Permission denied`, dar permiso de ejecución una vez con `chmod +x run.sh`.
+3. Esperar a que termine. La primera ejecución tarda unos minutos porque crea el entorno
+   (`.venv/` y `.herramientas/`) e instala las dependencias; las siguientes arrancan directo. En la
+   terminal se ve cada paso, del `01_descarga` al `08_visualizacion`, y al final un resumen con los
+   indicadores K1, K2 y K3.
+4. Revisar los resultados:
+
+   | Archivo | Contenido |
+   |---|---|
+   | `data/curated/figuras/tablero.html` | Tablero con indicadores, gráficas G1–G3 y consulta C1 (abrir en el navegador) |
+   | `data/curated/figuras/*.png` | Gráficas G1–G3 en imagen |
+   | `data/curated/reportes/kpis.json` | Indicadores K1–K3 y verificaciones |
+   | `data/curated/reportes/consultas_nosql.json` | Carga en MongoDB y resultados de C1, C2 y C3 |
+   | `data/curated/reportes/calidad.json` | Diagnóstico de calidad |
+
+   En Codespaces, para ver el tablero: clic derecho sobre `tablero.html` → *Download*, y abrirlo en
+   el navegador.
+
+### Otras opciones
+
+| Comando | Qué hace |
+|---|---|
+| `./run.sh pruebas` | Corre las pruebas automáticas |
+| `./run.sh --desde 3` | Vuelve a correr a partir del paso 3 (por ejemplo, tras cambiar una regla de limpieza) |
+| `./run.sh --verificar` | Sólo prepara el entorno y muestra las versiones de Python y Java |
+| `MONGO_URI=mongodb://host:27017 ./run.sh` | Usa un servidor de MongoDB existente en lugar del local |
+
+Si el entorno se daña, borrar las carpetas `.venv/` y `.herramientas/` y volver a ejecutar
+`./run.sh`.
 
 ## Parámetros
 
